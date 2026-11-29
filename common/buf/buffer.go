@@ -156,6 +156,25 @@ func (b *Buffer) Extend(n int32) []byte {
 	return ext
 }
 
+// TryPrependByte uses spare space in an owned buffer. Borrowed storage and
+// full buffers stay untouched when the prefix cannot be added in place.
+func (b *Buffer) TryPrependByte(value byte) bool {
+	if b.ownership == unmanaged {
+		return false
+	}
+	if b.start > 0 {
+		b.start--
+	} else {
+		if b.end == int32(len(b.v)) {
+			return false
+		}
+		copy(b.v[1:], b.v[:b.end])
+		b.end++
+	}
+	b.v[b.start] = value
+	return true
+}
+
 // BytesRange returns a slice of this buffer with given from and to boundary.
 func (b *Buffer) BytesRange(from, to int32) []byte {
 	if from < 0 {

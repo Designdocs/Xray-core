@@ -288,6 +288,17 @@ type nativeUDPDatagramStream interface {
 	SendDatagram([]byte) error
 }
 
+// The HTTP/3 stream copies the datagram before SendDatagram returns, so the
+// callback can release its packet immediately after the send.
+func nativeUDPReply(payload *buf.Buffer) []byte {
+	if payload.TryPrependByte(0) {
+		return payload.Bytes()
+	}
+	datagram := make([]byte, 1+int(payload.Len()))
+	copy(datagram[1:], payload.Bytes())
+	return datagram
+}
+
 func relayNativeUDP(ctx context.Context, stream nativeUDPDatagramStream, dispatcher routing.Dispatcher, destination xnet.Destination, counters *runtimeCounters) error {
 	relayContext, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -295,18 +306,17 @@ func relayNativeUDP(ctx context.Context, stream nativeUDPDatagramStream, dispatc
 	sendError := make(chan error, 1)
 	udpDispatcher := udp.NewDispatcher(dispatcher, func(_ context.Context, packet *protocoludp.Packet) {
 		defer packet.Payload.Release()
-		payload := packet.Payload.Bytes()
-		if len(payload) > nativeUDPMaxPayload {
+		payloadSize := packet.Payload.Len()
+		if payloadSize > nativeUDPMaxPayload {
 			return
 		}
-		datagram := make([]byte, len(payload)+1)
-		copy(datagram[1:], payload)
+		datagram := nativeUDPReply(packet.Payload)
 		if err := stream.SendDatagram(datagram); err != nil && sendFailed.CompareAndSwap(false, true) {
 			sendError <- err
 			cancel()
 		} else if err == nil {
 			counters.add(runtimeCounterNativeDatagramsDown, 1)
-			counters.add(runtimeCounterNativeBytesDown, int64(len(payload)))
+			counters.add(runtimeCounterNativeBytesDown, int64(payloadSize))
 		}
 	})
 	defer udpDispatcher.RemoveRay()
