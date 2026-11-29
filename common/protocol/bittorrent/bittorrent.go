@@ -20,15 +20,15 @@ func (h *SniffHeader) Domain() string {
 var errNotBittorrent = errors.New("not bittorrent header")
 
 func SniffBittorrent(b []byte) (*SniffHeader, error) {
-	if len(b) < 20 {
+	const header = "\x13BitTorrent protocol"
+	n := min(len(b), len(header))
+	if string(b[:n]) != header[:n] {
+		return nil, errNotBittorrent
+	}
+	if n < len(header) {
 		return nil, common.ErrNoClue
 	}
-
-	if b[0] == 19 && string(b[1:20]) == "BitTorrent protocol" {
-		return &SniffHeader{}, nil
-	}
-
-	return nil, errNotBittorrent
+	return &SniffHeader{}, nil
 }
 
 func SniffUTP(b []byte) (*SniffHeader, error) {

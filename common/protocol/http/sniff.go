@@ -50,7 +50,7 @@ func beginWithHTTPMethod(b []byte) error {
 			return nil
 		}
 
-		if len(b) < len(m) {
+		if len(b) < len(m) && strings.EqualFold(string(b), m[:len(b)]) {
 			return common.ErrNoClue
 		}
 	}
